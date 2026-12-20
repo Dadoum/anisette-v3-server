@@ -1,0 +1,28 @@
+# 自建 macOS-ADI anisette 服务器(SideStore 可用),替代原来的 Android-ADI 版本。
+# 用法见同目录 README.md。
+services:
+  anisette:
+    # 方式一(默认):直接用上游预构建镜像,固定到已验证的 digest。
+    image: ghcr.io/fdkevin0/anisette-server-rs@sha256:98e537ffa506834c9cad675da4e300659e33ffe964ecd8ce59ba0f74d2edf5c6
+    # 方式二:在自己机器上从固定版本的源码构建(注释掉上面的 image,打开下面两行)。
+    # 构建时会从 Apple / sharebin.eu 下载 ADI 二进制并校验 SHA-256。
+    # build:
+    #   context: https://github.com/fdkevin0/anisette-server-rs.git#16e39f54b714c17aa3f197394679d9ca6453f09c
+    container_name: anisette-macos
+    restart: always
+    ports:
+      # 和原来的 anisette-v3 容器同一个端口,反向代理(ss.vim.im)不用改。
+      - "6969:6969"
+    environment:
+      # 关键:使用 macOS 的 CoreADI。Android ADI 已被 Apple 拒绝(-29003 / -80045)。
+      ANISETTE_BACKEND: "macos"
+      # 默认值已是 "Mac OS X;" 写法(不会触发 503)。如需自定义,必须保留 "Mac OS X" 字样:
+      # ANISETTE_MACOS_CLIENT_INFO: "<MacBookPro16,2> <Mac OS X;26.7.1;25G241> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+      # ANISETTE_MACOS_USER_AGENT: "akd/1.0 CFNetwork/3860.100.1 Darwin/25.0.0"
+      ANISETTE_TIMEZONE: "Asia/Shanghai"
+    volumes:
+      - anisette-macos-data:/data
+
+volumes:
+  anisette-macos-data:
+    name: anisette-macos-data

@@ -1,3 +1,6 @@
+> **本 fork 的 `macos-adi` 分支**:Apple 自 2026-10 起拒绝 Android ADI 生成的 anisette,本仓库原代码已无法用于 SideStore 登录。
+> 可用的 Docker 自建方案见 [`macos-adi/README.md`](macos-adi/README.md)。
+
 # anisette-v3-server
 
 A supposedly lighter alternative to [omnisette-server](https://github.com/SideStore/omnisette-server)
