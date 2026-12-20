@@ -43,14 +43,19 @@ docker compose up -d
 curl -s http://127.0.0.1:6969/v3/client_info
 ```
 
-不想用 compose 的话,等价的单条命令:
+已经部署过旧版本(只有 anisette 一个容器)的,更新后重新 `docker compose up -d` 即可,
+compat 容器会接管 6969 端口。
 
-```bash
-docker run -d --restart always --name anisette-macos -p 6969:6969 \
-  -e ANISETTE_BACKEND=macos -e ANISETTE_TIMEZONE=Asia/Shanghai \
-  --mount type=volume,src=anisette-macos-data,dst=/data \
-  ghcr.io/fdkevin0/anisette-server-rs@sha256:98e537ffa506834c9cad675da4e300659e33ffe964ecd8ce59ba0f74d2edf5c6
-```
+### 为什么多一个 compat 容器
+
+SideStore 0.7(SideSign)把 anisette identifier 发成 32 位十六进制字符串而不是 Base64。
+原 Dadoum 服务器会把它当 Base64 解码后取前 16 字节,所以能用;anisette-server-rs 只接受
+解码后正好 16 字节的 Base64,手机上就会报
+`Unexpected remote provisioning step: InvalidIdentifier`。
+
+`compat/server.mjs` 是一个零依赖的 Node 小代理,按 Dadoum 的规则转换
+`/v3/provisioning_session` 和 `/v3/get_headers` 里的 identifier,其他请求原样转发。
+用官方 `node:22-alpine` 镜像直接运行,不需要构建。
 
 ## 验证(不需要真实账号)
 
@@ -58,7 +63,8 @@ docker run -d --restart always --name anisette-macos -p 6969:6969 \
 用一个**不存在的**账号向 Apple 发一次 `GsService2 init`。需要 Node 22 及以上,无第三方依赖。
 
 ```bash
-node anitest.mjs https://ss.vim.im
+node anitest.mjs https://ss.vim.im            # 标准 Base64 identifier
+HEXID=1 node anitest.mjs https://ss.vim.im    # 模拟 SideStore 0.7 的十六进制 identifier
 ```
 
 - `ec = -20970`("Your account information was entered incorrectly"):Apple 接受了这份 anisette,服务器可用。

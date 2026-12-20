@@ -10,9 +10,9 @@ services:
     #   context: https://github.com/fdkevin0/anisette-server-rs.git#16e39f54b714c17aa3f197394679d9ca6453f09c
     container_name: anisette-macos
     restart: always
-    ports:
-      # 和原来的 anisette-v3 容器同一个端口,反向代理(ss.vim.im)不用改。
-      - "6969:6969"
+    # 不直接对外暴露,由下面的 compat 代理转发。
+    expose:
+      - "6969"
     environment:
       # 关键:使用 macOS 的 CoreADI。Android ADI 已被 Apple 拒绝(-29003 / -80045)。
       ANISETTE_BACKEND: "macos"
@@ -22,6 +22,24 @@ services:
       ANISETTE_TIMEZONE: "Asia/Shanghai"
     volumes:
       - anisette-macos-data:/data
+
+  # SideStore 0.7(SideSign)把 identifier 发成 32 位十六进制,anisette-server-rs 只认
+  # 16 字节的 Base64,会回 InvalidIdentifier。这个零依赖小代理按原 Dadoum 服务器的规则
+  # 转换 identifier,其他请求原样转发。代码见 compat/server.mjs,无需构建镜像。
+  compat:
+    image: node:22-alpine
+    container_name: anisette-compat
+    restart: always
+    depends_on: [anisette]
+    command: ["node", "/app/server.mjs"]
+    environment:
+      BACKEND: "http://anisette:6969"
+      PORT: "6969"
+    volumes:
+      - ./compat/server.mjs:/app/server.mjs:ro
+    ports:
+      # 和原来的 anisette-v3 容器同一个端口,反向代理(ss.vim.im)不用改。
+      - "6969:6969"
 
 volumes:
   anisette-macos-data:

@@ -23,7 +23,7 @@ const grab = (xml, key) => { const m = xml.match(new RegExp(`<key>${key}</key>\\
 
 const ci = await (await fetch(`${server}/v3/client_info`)).json();
 const clientInfo = override || ci.client_info;
-const userAgent = ci.user_agent;
+const userAgent = process.env.UA || ci.user_agent;
 console.log('server client_info :', ci.client_info);
 console.log('using client_info  :', clientInfo);
 
@@ -47,7 +47,8 @@ const lookup = await fetch('https://gsa.apple.com/grandslam/GsService2/lookup', 
 const bag = await lookup.text();
 const startUrl = grab(bag, 'midStartProvisioning'), finishUrl = grab(bag, 'midFinishProvisioning');
 
-const identifier = crypto.randomBytes(16).toString('base64');
+// HEXID=1 mimics SideStore 0.7 / SideSign, which sends the 16 bytes as 32 hex chars.
+const identifier = process.env.HEXID ? crypto.randomBytes(16).toString('hex') : crypto.randomBytes(16).toString('base64');
 const adi_pb = await new Promise((resolve, reject) => {
   const ws = new WebSocket(server.replace(/^http/, 'ws') + '/v3/provisioning_session');
   const t = setTimeout(() => reject(new Error('ws timeout')), 30000);
