@@ -5,7 +5,13 @@
 // Base64-decodes the string and keeps the first 16 bytes; anisette-server-rs only
 // accepts Base64 that decodes to exactly 16 bytes and answers "InvalidIdentifier".
 // This proxy applies Dadoum's rule to the identifier in the provisioning WebSocket
-// and in /v3/get_headers, and forwards everything else unchanged.
+// and in /v3/get_headers.
+//
+// SideStore clears a stale adi.pb and provisions again only when the error contains
+// "-45061" (what Dadoum reports for state it cannot use). anisette-server-rs answers
+// "state restoration or OTP generation failed" instead, so a phone holding adi.pb from
+// another server (it survives reinstalls in the Keychain) can never recover. The proxy
+// adds the code to that error. Everything else is forwarded unchanged.
 import http from 'node:http';
 import crypto from 'node:crypto';
 
@@ -31,20 +37,43 @@ function fixIdentifier(text) {
   return text;
 }
 
+const RESTORE_ERROR = 'state restoration or OTP generation failed';
+
+function isRestoreError(buf) {
+  try {
+    const msg = JSON.parse(buf.toString('utf8'));
+    return msg.result === 'GetHeadersError' && msg.message === RESTORE_ERROR;
+  } catch { return false; }
+}
+
 // ---- plain HTTP: forward, rewriting the get_headers body ----
 async function forward(req, res) {
   const chunks = [];
   for await (const c of req) chunks.push(c);
   let body = chunks.length ? Buffer.concat(chunks) : undefined;
   const path = req.url.split('?')[0];
-  if (body && req.method === 'POST' && path.endsWith('/v3/get_headers')) {
+  const getHeaders = body && req.method === 'POST' && path.endsWith('/v3/get_headers');
+  if (getHeaders) {
     body = Buffer.from(fixIdentifier(body.toString('utf8')));
   }
   const headers = { ...req.headers };
   delete headers.host; delete headers['content-length']; delete headers.connection;
   try {
-    const r = await fetch(BACKEND + req.url, { method: req.method, headers, body });
-    const out = Buffer.from(await r.arrayBuffer());
+    const send = () => fetch(BACKEND + req.url, { method: req.method, headers, body });
+    let r = await send();
+    let out = Buffer.from(await r.arrayBuffer());
+    if (getHeaders && isRestoreError(out)) {
+      // The backend uses the same text when it times out, so retry once before telling
+      // the client to throw its state away.
+      r = await send();
+      out = Buffer.from(await r.arrayBuffer());
+      if (isRestoreError(out)) {
+        out = Buffer.from(JSON.stringify({
+          result: 'GetHeadersError',
+          message: `not provisioned for this server (-45061); reprovision required: ${RESTORE_ERROR}`,
+        }));
+      }
+    }
     const h = {};
     r.headers.forEach((v, k) => { if (!['content-encoding', 'transfer-encoding', 'connection', 'content-length'].includes(k)) h[k] = v; });
     res.writeHead(r.status, h).end(out);
